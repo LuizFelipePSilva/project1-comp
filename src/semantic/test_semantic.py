@@ -74,32 +74,53 @@ class TestSubkind(unittest.TestCase):
         self.assertEqual(result.coercions, [])
         self.assertEqual(padroes(result, "subkind")[0].status, STATUS_COMPLETO)
 
-    def test_subkind_pai_nao_e_kind(self):
+    def test_subkind_pai_de_outro_estereotipo_e_valido(self):
         result = analisar(
             "kind Vehicle\n"
             "collective Fleet\n"
             "subkind Car specializes Fleet\n"
         )
 
-        self.assertIn("ODP_SUBKIND_PAI_NAO_E_KIND", codigos(result))
-        coercao = next(c for c in result.coercions
-                       if c.code == "ODP_SUBKIND_PAI_NAO_E_KIND")
-        self.assertIn("kind", coercao.suggestion)
-        self.assertEqual(padroes(result, "subkind")[0].status, STATUS_INVALIDO)
+        self.assertEqual(result.coercions, [])
+        encontrados = padroes(result, "subkind")
+        self.assertEqual(len(encontrados), 1)
+        self.assertEqual(encontrados[0].participants["general"], "Fleet")
+        self.assertEqual(encontrados[0].status, STATUS_INCOMPLETO)
 
-    def test_subkind_genset_general_nao_e_kind(self):
+    def test_subkind_genset_general_nao_precisa_ser_kind(self):
         result = analisar(
             "kind Vehicle\n"
             "collective Fleet\n"
-            "subkind Car specializes Vehicle\n"
+            "subkind Car specializes Fleet\n"
             "disjoint genset FleetSubkinds {\n"
             "    general Fleet\n"
             "    specifics Car\n"
             "}\n"
         )
 
-        self.assertIn("ODP_SUBKIND_GENERAL_NAO_E_KIND", codigos(result))
-        self.assertEqual(padroes(result, "subkind")[0].status, STATUS_INVALIDO)
+        self.assertEqual(result.coercions, [])
+        self.assertEqual(padroes(result, "subkind")[0].status, STATUS_COMPLETO)
+
+    def test_subkind_heranca_intermediaria_e_valida(self):
+        result = analisar(
+            "kind Person\n"
+            "subkind Employee specializes Person\n"
+            "subkind Manager specializes Employee\n"
+            "subkind Staff specializes Employee\n"
+            "disjoint genset EmployeeSubkinds {\n"
+            "    general Employee\n"
+            "    specifics Manager, Staff\n"
+            "}\n"
+        )
+
+        # Employee (subkind) é mãe de outros subkinds: herança intermediária
+        # é permitida, desde que a classe exista.
+        self.assertEqual(result.coercions, [])
+        genset = next(p for p in padroes(result, "subkind")
+                      if p.participants["genset"] == "EmployeeSubkinds")
+        self.assertEqual(genset.status, STATUS_COMPLETO)
+        self.assertEqual(genset.participants["general"], "Employee")
+        self.assertEqual(genset.participants["specifics"], ["Manager", "Staff"])
 
     def test_subkind_sem_disjoint_gera_coercao(self):
         result = analisar(
@@ -250,30 +271,57 @@ class TestRole(unittest.TestCase):
         self.assertEqual(result.coercions, [])
         self.assertEqual(padroes(result, "role")[0].status, STATUS_COMPLETO)
 
-    def test_role_pai_nao_e_kind(self):
+    def test_role_pai_de_outro_estereotipo_e_valido(self):
         result = analisar(
             "kind Person\n"
             "roleMixin Customer\n"
             "role Buyer specializes Customer\n"
         )
 
-        self.assertIn("ODP_ROLE_PAI_NAO_E_KIND", codigos(result))
-        self.assertEqual(padroes(result, "role")[0].status, STATUS_INVALIDO)
+        # O RoleMixin pode gerar sua própria coerção; aqui só importa que o
+        # Role não seja acusado por ter uma mãe que não é kind.
+        self.assertEqual(
+            [c for c in result.coercions if c.code.startswith("ODP_ROLE_")], [])
+        encontrados = padroes(result, "role")
+        self.assertEqual(len(encontrados), 1)
+        self.assertEqual(encontrados[0].participants["general"], "Customer")
+        self.assertEqual(encontrados[0].status, STATUS_INCOMPLETO)
 
-    def test_role_genset_general_nao_e_kind(self):
+    def test_role_genset_general_nao_precisa_ser_kind(self):
         result = analisar(
             "kind Person\n"
             "collective Group\n"
-            "role Student specializes Person\n"
-            "role Teacher specializes Person\n"
-            "complete genset PersonRoles {\n"
+            "role Student specializes Group\n"
+            "role Teacher specializes Group\n"
+            "complete genset GroupRoles {\n"
             "    general Group\n"
             "    specifics Student, Teacher\n"
             "}\n"
         )
 
-        self.assertIn("ODP_ROLE_GENERAL_NAO_E_KIND", codigos(result))
-        self.assertEqual(padroes(result, "role")[0].status, STATUS_INVALIDO)
+        self.assertEqual(result.coercions, [])
+        self.assertEqual(padroes(result, "role")[0].status, STATUS_COMPLETO)
+
+    def test_role_heranca_intermediaria_e_valida(self):
+        result = analisar(
+            "kind Person\n"
+            "role Employee specializes Person\n"
+            "role Manager specializes Employee\n"
+            "role Staff specializes Employee\n"
+            "complete genset EmployeeRoles {\n"
+            "    general Employee\n"
+            "    specifics Manager, Staff\n"
+            "}\n"
+        )
+
+        # Employee (role) é mãe de outros roles: herança intermediária
+        # é permitida, desde que a classe exista.
+        self.assertEqual(result.coercions, [])
+        genset = next(p for p in padroes(result, "role")
+                      if p.participants["genset"] == "EmployeeRoles")
+        self.assertEqual(genset.status, STATUS_COMPLETO)
+        self.assertEqual(genset.participants["general"], "Employee")
+        self.assertEqual(genset.participants["specifics"], ["Manager", "Staff"])
 
     def test_role_mediado_por_relator_com_genset_proprio_nao_e_ocultado(self):
         result = analisar(
@@ -500,7 +548,7 @@ class TestIntegracao(unittest.TestCase):
         subkinds = padroes(result, "subkind")
         self.assertEqual(len(subkinds), 2)
         staff = next(p for p in subkinds if p.participants["genset"] == "StaffLevel")
-        self.assertEqual(staff.status, STATUS_INVALIDO)
+        self.assertEqual(staff.status, STATUS_COMPLETO)
         self.assertEqual(staff.participants["specifics"], ["SeniorStaff", "JuniorStaff"])
         classroom = next(p for p in subkinds if p.participants["genset"] is None)
         self.assertEqual(classroom.participants["specifics"], ["Classroom"])
@@ -510,13 +558,13 @@ class TestIntegracao(unittest.TestCase):
         self.assertEqual(len(roles), 3)
         student_status = next(
             p for p in roles if p.participants["genset"] == "StudentStatus")
-        self.assertEqual(student_status.status, STATUS_INVALIDO)
+        self.assertEqual(student_status.status, STATUS_COMPLETO)
         self.assertEqual(
-            sum(1 for p in roles if p.status == STATUS_COMPLETO), 0)
+            sum(1 for p in roles if p.status == STATUS_COMPLETO), 1)
         self.assertEqual(
-            sum(1 for p in roles if p.status == STATUS_INCOMPLETO), 0)
+            sum(1 for p in roles if p.status == STATUS_INCOMPLETO), 2)
         self.assertEqual(
-            sum(1 for p in roles if p.status == STATUS_INVALIDO), 3)
+            sum(1 for p in roles if p.status == STATUS_INVALIDO), 0)
 
         # Employee e UniversityStudent são mediados por relators neste
         # exemplo; pertencem ao padrão Relator e não viram Role isolado.
@@ -524,11 +572,12 @@ class TestIntegracao(unittest.TestCase):
         self.assertNotIn("Employee", specifics)
         self.assertNotIn("UniversityStudent", specifics)
 
-        # Staff é collective e UniversityStudent é role: nenhum dos dois é kind.
-        self.assertIn("ODP_SUBKIND_PAI_NAO_E_KIND", codigos(result))
-        self.assertIn("ODP_SUBKIND_GENERAL_NAO_E_KIND", codigos(result))
-        self.assertIn("ODP_ROLE_PAI_NAO_E_KIND", codigos(result))
-        self.assertIn("ODP_ROLE_GENERAL_NAO_E_KIND", codigos(result))
+        # Subkind/Role não exigem mais que a mãe ou o general seja kind;
+        # Staff (collective) e UniversityStudent (role) deixam de ser erro.
+        self.assertNotIn("ODP_SUBKIND_PAI_NAO_E_KIND", codigos(result))
+        self.assertNotIn("ODP_SUBKIND_GENERAL_NAO_E_KIND", codigos(result))
+        self.assertNotIn("ODP_ROLE_PAI_NAO_E_KIND", codigos(result))
+        self.assertNotIn("ODP_ROLE_GENERAL_NAO_E_KIND", codigos(result))
 
     def test_ordem_dos_detectores(self):
         self.assertEqual(registered_names()[:2], ["subkind", "role"])

@@ -111,20 +111,6 @@ class RoleDetector:
                             f"'role {name} specializes {parent}'."
                         ),
                     ))
-                elif not ctx.is_kind(parent):
-                    invalid.add(name)
-                    detection.coercions.append(Coercion(
-                        line=line,
-                        code="ODP_ROLE_PAI_NAO_E_KIND",
-                        message=(
-                            f"O role {name} especializa {parent}, que é "
-                            f"'{ctx.stereotype_of(parent)}' e não 'kind'."
-                        ),
-                        suggestion=(
-                            "Em Role, a classe-mãe deve ser um kind "
-                            f"(ex.: 'kind {parent} ...')."
-                        ),
-                    ))
         return invalid
 
     def _check_genset(self, ctx, detection: Detection, genset: dict,
@@ -149,21 +135,6 @@ class RoleDetector:
                     f"{genset_name}."
                 ),
             ))
-        elif not ctx.is_kind(general):
-            status = STATUS_INVALIDO
-            detection.coercions.append(Coercion(
-                line=line,
-                code="ODP_ROLE_GENERAL_NAO_E_KIND",
-                message=(
-                    f"O genset {genset_name} tem general {general}, que é "
-                    f"'{ctx.stereotype_of(general)}' e não 'kind'."
-                ),
-                suggestion=(
-                    "Em Role, o 'general' do genset deve ser um kind "
-                    f"(ex.: 'kind {general} ...')."
-                ),
-            ))
-
         invalid_members = [
             name for name in specifics
             if ctx.stereotype_of(name) != PATTERN or general not in ctx.parents_of(name)
