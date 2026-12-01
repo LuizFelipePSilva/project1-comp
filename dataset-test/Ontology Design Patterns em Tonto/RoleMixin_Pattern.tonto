@@ -1,14 +1,14 @@
-package RoleMixin_Pattern
+package RoleMixinPattern
 
-kind ClassName1
-kind ClassName2
+kind ClassNameA
+kind ClassNameB
 
-role Role_Name1 specializes ClassName1
-role Role_Name2 specializes ClassName2
+role RoleNameA specializes ClassNameA
+role RoleNameB specializes ClassNameB
 
-roleMixin RoleMixin_Name
+roleMixin RoleMixinName
 
-disjoint complete genset RoleMixin_Genset_Name {
-    general RoleMixin_Name
-    specifics Role_Name1, Role_Name2
+disjoint complete genset RoleMixinGensetName {
+    general RoleMixinName
+    specifics RoleNameA, RoleNameB
 }

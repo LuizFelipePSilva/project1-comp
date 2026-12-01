@@ -75,7 +75,7 @@ class SemanticResult:
     coercions: list[Coercion] = field(default_factory=list)
     inferences: list[Inference] = field(default_factory=list)
 
-    def extend(self, other: Detection | "SemanticResult") -> "SemanticResult":
+    def extend(self, other: Detection | SemanticResult) -> SemanticResult:
         self.patterns.extend(getattr(other, "patterns", []))
         self.coercions.extend(getattr(other, "coercions", []))
         self.inferences.extend(getattr(other, "inferences", []))
@@ -235,14 +235,14 @@ class SemanticContext:
                 if (member.get("kind") == "relation"
                         and member.get("stereotype") == "mediation"):
                     target = member.get("target")
-                    if self.stereotype_of(target) == "role":
+                    if target is not None and self.stereotype_of(target) == "role":
                         roles.add(target)
 
         for relation in self.relations:
             if (relation.get("stereotype") == "mediation"
                     and relation.get("source") in relator_names):
                 target = relation.get("target")
-                if self.stereotype_of(target) == "role":
+                if target is not None and self.stereotype_of(target) == "role":
                     roles.add(target)
 
         return roles
