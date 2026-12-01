@@ -59,29 +59,39 @@ class TestPhase(unittest.TestCase):
         self.assertEqual(padroes(r, "phase")[0].status, STATUS_INCOMPLETO)
         self.assertIn("ODP_PHASE_SEM_GENSET", codigos(r))
 
-    def test_phase_sem_irma(self):
+    def test_phase_sem_irma_e_incompleta(self):
         r = analisar("kind P\nphase A specializes P\n")
-        self.assertEqual(padroes(r, "phase")[0].status, STATUS_INVALIDO)
+        self.assertEqual(padroes(r, "phase")[0].status, STATUS_INCOMPLETO)
         self.assertIn("ODP_PHASE_SEM_IRMA", codigos(r))
 
     def test_genset_com_uma_phase(self):
         r = analisar("kind P\nphase A specializes P\n"
                      "disjoint genset G {\n general P\n specifics A\n}\n")
+        self.assertEqual(padroes(r, "phase")[0].status, STATUS_INCOMPLETO)
         self.assertIn("ODP_PHASE_SEM_IRMA", codigos(r))
 
-    def test_pai_nao_kind(self):
-        r = analisar("role R specializes X\nphase A specializes R\nphase B specializes R\n"
-                     "kind X\n")
-        # A phase precisa especializar um kind diretamente; herança indireta não basta.
-        self.assertIn("ODP_PHASE_PAI_NAO_KIND", codigos(r))
+    def test_ancestral_kind_intermediario_e_aceito(self):
+        r = analisar("kind Person\nsubkind Employee specializes Person\n"
+                     "phase Active specializes Employee\n"
+                     "phase Inactive specializes Employee\n")
+        self.assertNotIn("ODP_PHASE_PAI_NAO_KIND", codigos(r))
+        self.assertIn("ODP_PHASE_SEM_GENSET", codigos(r))
+        p = padroes(r, "phase")[0]
+        self.assertEqual(p.status, STATUS_INCOMPLETO)
+        self.assertEqual(p.participants["general"], "Person")
+
+    def test_genset_usa_ancestral_comum_intermediario(self):
+        r = analisar("kind Person\nsubkind Employee specializes Person\n"
+                     "phase Active specializes Employee\n"
+                     "phase Inactive specializes Employee\n"
+                     "disjoint genset G {\n general Person\n"
+                     " specifics Active, Inactive\n}\n")
+        self.assertEqual(padroes(r, "phase")[0].status, STATUS_COMPLETO)
+        self.assertEqual(codigos(r), [])
+
+    def test_sem_ancestral_kind(self):
         r = analisar("relator Q\nphase A specializes Q\nphase B specializes Q\n")
         self.assertIn("ODP_PHASE_PAI_NAO_KIND", codigos(r))
-
-    def test_kind_deve_ser_pai_direto(self):
-        r = analisar("kind K\nrole R specializes K\n"
-                     "phase A specializes R\nphase B specializes R\n")
-        self.assertIn("ODP_PHASE_PAI_NAO_KIND", codigos(r))
-        self.assertNotIn("ODP_PHASE_SEM_GENSET", codigos(r))
 
     def test_sem_pai_e_pai_desconhecido(self):
         r = analisar("phase A\nphase B specializes Nada\n")
